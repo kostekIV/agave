@@ -324,12 +324,13 @@ fn clears_buffer_after_leader_window() {
 fn bounds_clear_per_iteration() {
     let check_capacity = 2;
     let (mut scheduler, _agave) = setup(check_capacity);
-    scheduler.transactions = TransactionContainer::with_capacity(
-        TRANSACTIONS_CLEARED_PER_ITERATION_OUTSIDE_LEADER_WINDOW.saturating_add(2),
-    );
+    let remaining_after_first_clear = 2;
+    let total = TRANSACTIONS_CLEARED_PER_ITERATION_OUTSIDE_LEADER_WINDOW
+        .saturating_add(remaining_after_first_clear);
+    scheduler.transactions = TransactionContainer::with_capacity(total);
     let baseline_bytes = scheduler.allocator.outstanding_allocation_bytes();
     let lowest = insert(&mut scheduler, 1, 100, &[1]);
-    for priority in 2..=TRANSACTIONS_CLEARED_PER_ITERATION_OUTSIDE_LEADER_WINDOW.saturating_add(1) {
+    for priority in 2..total {
         insert(&mut scheduler, priority as u64, 100, &[1]);
     }
     let deferred = insert(&mut scheduler, 0, 100, &[2]);
@@ -341,7 +342,7 @@ fn bounds_clear_per_iteration() {
     };
 
     scheduler.handle_leader_window_end();
-    assert_eq!(scheduler.transactions.len(), 2);
+    assert_eq!(scheduler.transactions.len(), remaining_after_first_clear);
     assert!(scheduler.transactions.get(lowest).is_some());
     assert_eq!(scheduler.deferred_execution, [deferred]);
     assert_eq!(
@@ -352,10 +353,7 @@ fn bounds_clear_per_iteration() {
     scheduler.handle_leader_window_end();
     assert_eq!(scheduler.transactions.len(), 0);
     assert!(scheduler.deferred_execution.is_empty());
-    assert_eq!(
-        scheduler.leader_slot_metrics.dropped_transactions,
-        TRANSACTIONS_CLEARED_PER_ITERATION_OUTSIDE_LEADER_WINDOW.saturating_add(2)
-    );
+    assert_eq!(scheduler.leader_slot_metrics.dropped_transactions, total);
     assert_eq!(
         scheduler.allocator.outstanding_allocation_bytes(),
         baseline_bytes
